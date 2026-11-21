@@ -13,6 +13,14 @@ SOLVERS = {
     "sa": simulated_annealing,
     "miqp_scip": miqp_scip,      # open source, no size limit
     "miqp": miqp_gurobi,         # free pip licence stops at n=100; academic licence lifts it
-    # "qaoa_xy": ...,   # person B
+    "qaoa_xy": None,    # filled below (imports PennyLane lazily)
     # "pce": ...,       # person C
 }
+
+
+def _qaoa_xy(inst, seed=0, time_limit=None, **kw):
+    from .qaoa_xy import solve
+    return solve(inst, seed=seed, time_limit=time_limit, **kw)
+
+
+SOLVERS["qaoa_xy"] = _qaoa_xy

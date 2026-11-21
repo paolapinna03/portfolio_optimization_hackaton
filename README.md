@@ -16,10 +16,14 @@ The only official judges are `inst.objective(x)` and `inst.is_feasible(x)`.
 ## Setup
 
 ```bash
-uv venv .venv --python cpython-3.12-macos-aarch64-none   # on Apple Silicon: native arm64
-uv pip install --python .venv/bin/python -r requirements.txt
-source .venv/bin/activate
+uv venv ~/.venvs/pohack --python cpython-3.12-macos-aarch64-none   # Apple Silicon: native arm64
+uv pip install --python ~/.venvs/pohack/bin/python -r requirements.txt
+source ~/.venvs/pohack/bin/activate
 ```
+
+Keep the virtual environment **outside** iCloud-synced folders (Desktop, Documents). With
+"Optimise Mac Storage" on and a nearly full disk, macOS evicts files there and Python then reads
+empty files, which shows up as random `ImportError`s.
 
 ## Layout
 
@@ -27,7 +31,10 @@ source .venv/bin/activate
 portfolio_generator.py        official generator (do not edit)
 pohack/core.py                solver interface, fast objective, O(K·n·m) swap deltas
 pohack/repair.py              repair() + local_search(): common classical post-processing
+pohack/hamiltonian.py         QUBO / Ising Hamiltonian from an instance (normalised, with penalties)
 pohack/solvers/classical.py   benchmark: bruteforce, greedy_ls, random_ls, sa, miqp_scip, miqp
+pohack/solvers/qaoa_xy.py     QAOA, XY mixer on a Dicke state (PennyLane), n <= 20
+Carlos/                       Carlos's original QAOA prototype (structure reused in qaoa_xy.py)
 pohack/solvers/template_quantum.py   copy this to start QAOA / PCE
 pohack/solvers/__init__.py    SOLVERS registry (add yours here)
 run_sweep.py                  runs solvers × sizes × seeds, appends rows to a CSV
@@ -73,3 +80,34 @@ Notes:
   or get a free academic Gurobi licence.
 - Budget is the binding constraint from n = 100 up (the top-K by μ is over budget by 27–72 %).
   For n ≤ 20 the sector cap equals K, so it never binds.
+
+## Quantum solver 1: QAOA-XY (`qaoa_xy`, n = 10 and 20)
+
+| Item | Choice |
+|---|---|
+| Encoding | one qubit per asset: n qubits (10 or 20) |
+| Initial state | Dicke state \|D(n, K)⟩: all portfolios with exactly K assets, equal amplitude |
+| Mixer | XY ring (XX + YY on neighbouring qubits, parity order): conserves the number of 1s |
+| Cardinality | **exact by construction** (Dicke state + XY mixer), no penalty |
+| Budget | **pairwise conflict penalty** λ·xᵢxⱼ for every pair with pᵢ + pⱼ + (cheapest K−2 others) > budget. Valid cut for any K and **exact for K = 2**, which is every n ≤ 20 in the official sweep |
+| Sector cap | cap ≥ K at n ≤ 20, cannot bind, omitted (unbalanced penalisation is used if cap < K) |
+| Loss | CVaR₀.₂ of the energy over exact statevector probabilities |
+| Schedule | p = 1 → 3 layers, each warm-started from the previous one (linear-ramp interpolation), COBYLA |
+| Readout | best feasible portfolio among the 10 most probable ones, then repair + at most 10 swaps |
+| Simulator | PennyLane `lightning.qubit`, noise-free statevector |
+
+Why the pairwise penalty: the unbalanced penalisation (Montañez-Barrera 2022, no slack qubits)
+was tuned on seeds 100–139 (outside the official 0–4). Its best weights still put the
+Hamiltonian's ground state on the true optimum in only 71 % of cases, because it also penalises
+portfolios that spend much less than the budget. The pairwise penalty gets it right in
+90 / 90 cases (tuning and official seeds, n = 10 and 20).
+
+Speed: the cost layer exp(−iγH_C) is applied as one diagonal unitary instead of ~200
+RZ/IsingZZ gates. Checked to give identical probabilities (to 1e-10) to the gate-by-gate circuit.
+
+First results (seed 0):
+
+| n | qubits | QAOA bitstring = exact optimum (before repair)? | P(optimum) | uniform P | time |
+|---|---|---|---|---|---|
+| 10 | 10 | yes | 0.205 | 0.022 | 1.4 s |
+| 20 | 20 | yes | 0.075 | 0.005 | 328 s (before the speed-up) |

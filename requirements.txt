@@ -7,3 +7,5 @@ qiskit-aer==0.18.4
 qiskit-optimization==0.7.0
 gurobipy==14.0.0
 pyscipopt==6.3.0
+pennylane==0.45.1
+pennylane-lightning==0.45.0
