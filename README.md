@@ -44,6 +44,7 @@ pohack/solvers/template_quantum.py   copy this to start QAOA / PCE
 pohack/solvers/__init__.py    SOLVERS registry (add yours here)
 run_sweep.py                  runs solvers × sizes × seeds, appends rows to a CSV
 summarize.py                  gap to best known, mean ± std over seeds
+make_figures.py               presentation figures (figures/*.png) and tables (tables/summary.md|csv|tex)
 ```
 
 ## Solver interface
@@ -61,6 +62,7 @@ def solve(inst, seed=0, time_limit=None) -> dict:
 python run_sweep.py --solvers miqp_scip sa greedy_ls random_ls          # official sweep, 5 seeds
 python run_sweep.py --solvers bruteforce miqp_scip --sizes 10 20 50 --seeds 0
 python summarize.py results/sweep.csv
+python make_figures.py                      # all results/*.csv -> figures/ and tables/
 ```
 
 ## Classical benchmark: first findings (seed 0)
