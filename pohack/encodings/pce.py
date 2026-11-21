@@ -232,18 +232,24 @@ class PCELoss:
             gL += self.lam_sector * 2 * self.sec_onehot @ over
         return L, gL
 
-    def __call__(self, theta, need_grad=True):
-        psi = self.ansatz.state(theta)
-        ev = self.table.expvals(psi)
-        t = np.tanh(self.alpha * ev)
+    def loss_t(self, t):
+        """Loss as a function of t = tanh(alpha <Pi>) in (-1, 1)^n, and dL/dt.
+        Shared by the circuit and by the no-circuit ablation (pce_free)."""
         xt = (1 + t) / 2
         L, gx = self.classical(xt)
         # regulariser beta * nu * mean(t^2)^2, nu = 1 (loss already O(1) after scaling)
         m2 = (t * t).mean()
         L += self.beta * m2 * m2
+        dt = gx / 2 + self.beta * 2 * m2 * 2 * t / len(t)
+        return L, dt
+
+    def __call__(self, theta, need_grad=True):
+        psi = self.ansatz.state(theta)
+        ev = self.table.expvals(psi)
+        t = np.tanh(self.alpha * ev)
+        L, dt = self.loss_t(t)
         if not need_grad:
             return L
-        dt = gx / 2 + self.beta * 2 * m2 * 2 * t / len(t)
         dev = dt * self.alpha * (1 - t * t)                 # dL/d<Pi_a>
         lam = self.table.apply_sum(dev, psi)                # O|psi> with O = sum_a dev_a Pi_a
         return L, self.ansatz.grad(theta, psi, lam)
@@ -257,6 +263,34 @@ def decode_topk(ev, K):
     """Exactly K assets: the K largest correlators (cardinality exact by construction)."""
     x = np.zeros(len(ev), dtype=int)
     x[np.argsort(-ev)[:K]] = 1
+    return x
+
+
+def decode_feasible(ev, inst):
+    """Constraint-aware readout: walk the assets from the strongest correlator down and keep
+    one only if the portfolio can still be completed within budget and sector caps.
+    Uses only the circuit's ranking and the constraint data (never the objective), so it is
+    a readout rule, not an optimiser. Falls back to plain top-K if it gets stuck."""
+    K, cap = inst.K, inst.sector_cap
+    x = np.zeros(inst.n, dtype=int)
+    counts = np.zeros(inst.n_sectors, dtype=int)
+    spent = 0.0
+    order = np.argsort(-np.asarray(ev))
+    price_sorted = np.sort(inst.price)
+    for i in order:
+        if x.sum() == K:
+            break
+        if counts[inst.sector[i]] >= cap:
+            continue
+        need_after = K - x.sum() - 1
+        # cheapest possible completion (lower bound, ignores which assets are already taken)
+        if spent + inst.price[i] + price_sorted[:need_after].sum() > inst.budget + 1e-9:
+            continue
+        x[i] = 1
+        counts[inst.sector[i]] += 1
+        spent += inst.price[i]
+    if x.sum() != K:
+        return decode_topk(ev, K)
     return x
 
 

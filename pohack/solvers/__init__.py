@@ -6,6 +6,7 @@ Each entry maps a name to solve(inst, seed=0, time_limit=None, **kw) -> dict
 from .classical import (bruteforce, greedy_ls, miqp_gurobi, miqp_scip, random_ls,
                         simulated_annealing)
 from .pce import pce
+from .pce_ablations import pce_free, pce_random
 
 SOLVERS = {
     "bruteforce": bruteforce,
@@ -16,6 +17,8 @@ SOLVERS = {
     "miqp": miqp_gurobi,         # free pip licence stops at n=100; academic licence lifts it
     "qaoa_xy": None,    # filled below (imports PennyLane lazily)
     "pce": pce,         # Pauli Correlation Encoding k=3 (pohack/solvers/pce.py)
+    "pce_free": pce_free,       # control: same loss, no circuit (pce_ablations.py)
+    "pce_random": pce_random,   # control: pce circuit, random untrained parameters
 }
 
 
