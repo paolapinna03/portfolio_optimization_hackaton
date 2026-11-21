@@ -29,6 +29,9 @@ from ..hamiltonian import build_qubo
 from ..repair import local_search, repair
 
 
+DIAGONAL_MAX_QUBITS = 16   # above this, the cost layer is applied gate by gate (see build_qaoa)
+
+
 def _weight_k_states(n, K):
     """All bitstrings with K ones: (M, n) array and their PennyLane basis indices (wire 0 = MSB)."""
     combos = list(itertools.combinations(range(n), K))
@@ -59,11 +62,20 @@ def build_qaoa(n, h, J, dicke_state, p):
     edges = _ring_edges(n)
     diag = ising_diagonal(h, J)
 
+    pairs = [(i, j) for i in range(n) for j in range(i + 1, n) if abs(J[i, j]) > 1e-12]
+
     def cost_layer(gamma):
         # exp(-i gamma H_C) for diagonal H_C = sum h_i Z_i + sum J_ij Z_i Z_j.
-        # Applied as ONE diagonal unitary: identical to the RZ + IsingZZ gate sequence
-        # (RZ(2 gamma h_i), IsingZZ(2 gamma J_ij)) but ~100x faster to simulate.
-        qml.DiagonalQubitUnitary(np.exp(-1j * gamma * diag), wires=range(n))
+        if n <= DIAGONAL_MAX_QUBITS:
+            # ONE diagonal unitary: identical to the RZ + IsingZZ gate sequence, ~100x faster
+            qml.DiagonalQubitUnitary(np.exp(-1j * gamma * diag), wires=range(n))
+        else:
+            # PennyLane 0.45 builds a dense 2^n x 2^n matrix for DiagonalQubitUnitary at
+            # n = 20 (MemoryError, 16 TiB), so use the equivalent gate sequence there.
+            for i in range(n):
+                qml.RZ(2 * gamma * h[i], wires=i)
+            for i, j in pairs:
+                qml.IsingZZ(2 * gamma * J[i, j], wires=[i, j])
 
     def mixer_layer(beta):
         # exp(-i beta (XX + YY)/2) on each ring edge; XX and YY commute on the same pair

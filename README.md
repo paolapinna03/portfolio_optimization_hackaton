@@ -34,6 +34,11 @@ pohack/repair.py              repair() + local_search(): common classical post-p
 pohack/hamiltonian.py         QUBO / Ising Hamiltonian from an instance (normalised, with penalties)
 pohack/solvers/classical.py   benchmark: bruteforce, greedy_ls, random_ls, sa, miqp_scip, miqp
 pohack/solvers/qaoa_xy.py     QAOA, XY mixer on a Dicke state (PennyLane), n <= 20
+pohack/encodings/ising.py     QUBO variants (unbalanced / slack budget), Qiskit + PennyLane adapters,
+                              XY mixer, Dicke state, CVaR; from_hamiltonian() wraps hamiltonian.py
+pohack/encodings/pce.py       Pauli Correlation Encoding k=3: numpy statevector, adjoint gradients
+pohack/solvers/pce.py         PCE solver (`pce`): 6 qubits at n=50, 14 at n=1000
+tests/                        test_ising.py, test_pce.py, test_adapters.py (needs qiskit+pennylane)
 Carlos/                       Carlos's original QAOA prototype (structure reused in qaoa_xy.py)
 pohack/solvers/template_quantum.py   copy this to start QAOA / PCE
 pohack/solvers/__init__.py    SOLVERS registry (add yours here)
